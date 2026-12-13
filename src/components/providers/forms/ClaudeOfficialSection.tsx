@@ -1,3 +1,4 @@
+import { ClaudeRotationSettings } from "@/components/ClaudeRotation";
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
@@ -306,6 +307,7 @@ export const ClaudeOfficialSection: React.FC<ClaudeOfficialSectionProps> = ({
         ) : undefined,
       }}
     >
+      <ClaudeRotationSettings />
       <ManagedAccountRemoveDialog
         target={removeTarget}
         serviceName={SERVICE_NAME}

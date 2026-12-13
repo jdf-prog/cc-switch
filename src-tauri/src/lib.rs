@@ -599,6 +599,14 @@ pub fn run() {
         .plugin(tauri_plugin_store::Builder::new().build())
         .plugin(window_state.build())
         .setup(|app| {
+            // A native tick keeps the tray usable when WebKit throttles hidden timers.
+            let rotation_handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                loop {
+                    tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+                    let _ = rotation_handle.emit_to("main", "personal-claude-minute", ());
+                }
+            });
             let _ = rustls::crypto::ring::default_provider().install_default();
 
             #[cfg(unix)]
