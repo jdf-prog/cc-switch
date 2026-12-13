@@ -1,3 +1,4 @@
+import { useClaudeRotation } from "@/components/ClaudeRotation";
 import {
   lazy,
   Suspense,
@@ -237,6 +238,7 @@ const getInitialApp = (): AppId => {
 };
 
 function App() {
+  useClaudeRotation();
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const { hasUpdate } = useUpdate();

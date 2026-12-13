@@ -1,0 +1,5 @@
+{
+  "productName": "CC Switch Personal",
+  "identifier": "com.jdfprog.ccswitch.personal",
+  "bundle": { "createUpdaterArtifacts": false }
+}
