@@ -262,6 +262,17 @@ export function GeneralSection({
               void onAutoSave({ minimizeToTrayOnClose: value })
             }
           />
+          <SettingsSwitchRow
+            label={t("settings.exposeAgentMetadata")}
+            help={{
+              title: t("settings.exposeAgentMetadata"),
+              body: t("settings.exposeAgentMetadataDescription"),
+            }}
+            checked={!!settings.exposeAgentMetadata}
+            onCheckedChange={(value) =>
+              void onAutoSave({ exposeAgentMetadata: value })
+            }
+          />
           {/* Linux（AppIndicator）只能出原生菜单，没得选 */}
           {!isLinux() && (
             <SettingsRow

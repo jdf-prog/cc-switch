@@ -538,6 +538,10 @@ pub struct AppSettings {
     /// 是否启用 Claude 插件联动
     #[serde(default)]
     pub enable_claude_plugin_integration: bool,
+    /// Opt-in: write the read-only `agent-metadata.json` other local apps may
+    /// read (tool, provider display name, model id). See `agent_metadata`.
+    #[serde(default)]
+    pub expose_agent_metadata: bool,
     /// Device-local destinations for the Copilot CLI to VS Code model projection.
     #[serde(default)]
     pub copilot_vscode: crate::copilot_vscode::SyncSettings,
@@ -849,6 +853,7 @@ impl Default for AppSettings {
             minimize_to_tray_on_close: true,
             use_app_window_controls: false,
             enable_claude_plugin_integration: false,
+            expose_agent_metadata: false,
             copilot_vscode: Default::default(),
             skip_claude_onboarding: false,
             launch_on_startup: false,

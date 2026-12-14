@@ -1027,6 +1027,8 @@
       "noTargets": "VS Code 설정을 찾을 수 없습니다. VS Code를 한 번 실행한 후 다시 시도하세요.",
       "failed": "VS Code Copilot 동기화에 실패했습니다"
     },
+    "exposeAgentMetadata": "현재 공급자를 다른 앱과 공유(읽기 전용)",
+    "exposeAgentMetadataDescription": "CC Switch 데이터 폴더에 작은 파일 agent-metadata.json을 기록해 이 Mac의 다른 앱이 읽을 수 있게 합니다. 도구, 공급자 표시 이름, 모델 ID, 기능, 변경 시각만 포함됩니다. 키, 접속 주소, 계정 이메일, 환경 변수는 포함되지 않습니다. 끄면 파일을 삭제합니다.",
     "enableClaudePluginIntegration": "Claude Code 확장에 적용",
     "enableClaudePluginIntegrationDescription": "켜면 VS Code의 Claude Code 확장도 이 앱에서 선택한 공급자로 함께 전환됩니다",
     "skipClaudeOnboarding": "Claude Code 첫 실행 확인 건너뛰기",

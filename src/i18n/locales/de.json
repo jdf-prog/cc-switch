@@ -1027,6 +1027,8 @@
       "noTargets": "Keine VS-Code-Konfiguration gefunden. Starten Sie VS Code einmal und versuchen Sie es erneut.",
       "failed": "Synchronisierung mit VS Code Copilot fehlgeschlagen"
     },
+    "exposeAgentMetadata": "Aktuellen Anbieter mit anderen Apps teilen (nur Lesen)",
+    "exposeAgentMetadataDescription": "Schreibt eine kleine Datei agent-metadata.json in den CC-Switch-Datenordner, die andere Apps auf diesem Mac lesen können. Sie enthält nur das Tool, den Anzeigenamen des Anbieters, die Modell-ID, Fähigkeiten und den Änderungszeitpunkt. Schlüssel, Endpunkte, Konto-E-Mail-Adressen und Umgebungsvariablen sind nie enthalten. Beim Ausschalten wird die Datei gelöscht.",
     "enableClaudePluginIntegration": "Auf die Claude-Code-Erweiterung anwenden",
     "enableClaudePluginIntegrationDescription": "Wenn aktiviert, wechselt der Anbieter der VS-Code-Erweiterung Claude Code zusammen mit dieser App",
     "skipClaudeOnboarding": "Erstbestätigung von Claude Code überspringen",

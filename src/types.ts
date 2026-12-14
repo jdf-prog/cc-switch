@@ -441,6 +441,8 @@ export interface Settings {
   useAppWindowControls?: boolean;
   // 启用 Claude 插件联动（写入 ~/.claude/config.json 的 primaryApiKey）
   enableClaudePluginIntegration?: boolean;
+  // Opt-in read-only export (~/.cc-switch/agent-metadata.json) for other local apps
+  exposeAgentMetadata?: boolean;
   copilotVscode?: { enabled: boolean; targets: string[] };
   // 跳过 Claude Code 初次安装确认（写入 ~/.claude.json 的 hasCompletedOnboarding）
   skipClaudeOnboarding?: boolean;

@@ -7870,6 +7870,9 @@ impl ProviderService {
     pub fn switch(state: &AppState, app_type: AppType, id: &str) -> Result<SwitchResult, AppError> {
         let app = app_type.as_str().to_string();
         let result = Self::switch_inner(state, app_type, id);
+        if result.is_ok() {
+            crate::agent_metadata::refresh(state);
+        }
         match &result {
             Ok(result) if result.warnings.is_empty() => {
                 log::info!("[SWITCH] {app} 切到 {id} 完成");
