@@ -2540,6 +2540,29 @@ fn native_grok_compat_leaves_other_copilot_models_and_providers_unchanged() {
 }
 
 #[test]
+fn native_openrouter_muse_flattens_namespaces_and_leaves_other_models_alone() {
+    let mut router = test_provider_with_type(None);
+    router.settings_config = json!({
+        "auth": { "OPENAI_API_KEY": "sk-x" },
+        "config": "model_provider = \"custom\"\n[model_providers.custom]\nbase_url = \"https://openrouter.ai/api/v1\"\nwire_api = \"responses\"\n"
+    });
+
+    let mut muse = grok_desktop_request("meta/muse-ember-1.1:free");
+    apply_native_responses_request_compat(&router, &mut muse, false).unwrap();
+    assert_eq!(muse["tools"][0]["type"], "function");
+    assert_eq!(muse["tools"][0]["name"], "diagnostic__ping");
+    assert_eq!(muse["input"][0]["name"], "diagnostic__ping");
+    assert_eq!(muse["model"], "meta/muse-ember-1.1:free");
+
+    for model in ["deepseek/deepseek-v4.1-flash", "openai/gpt-6.1"] {
+        let original = grok_desktop_request(model);
+        let mut body = original.clone();
+        apply_native_responses_request_compat(&router, &mut body, false).unwrap();
+        assert_eq!(body, original, "{model}");
+    }
+}
+
+#[test]
 fn native_opencode_muse_flattens_namespaces_without_xai_sanitization() {
     let mut zen = test_provider_with_type(None);
     zen.settings_config = json!({

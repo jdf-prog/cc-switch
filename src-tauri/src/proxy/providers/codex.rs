@@ -272,13 +272,22 @@ fn provider_is_opencode_muse_native_responses(
     provider: &Provider,
     outbound_model: Option<&str>,
 ) -> bool {
-    outbound_model.is_some_and(|model| {
-        model
-            .trim()
-            .as_bytes()
+    let muse = |name: &str| {
+        name.as_bytes()
             .get(..5)
             .is_some_and(|prefix| prefix.eq_ignore_ascii_case(b"muse-"))
-    }) && provider_is_native_responses_to_hosts(provider, &["opencode.ai"])
+    };
+    let Some(model) = outbound_model.map(str::trim) else {
+        return false;
+    };
+    // OpenCode Zen names the model `muse-…`.
+    (muse(model) && provider_is_native_responses_to_hosts(provider, &["opencode.ai"]))
+        // OpenRouter names it `meta/muse-…`, and its Muse providers refuse
+        // namespace tools outright with `400 invalid request`.
+        || (model
+            .split_once('/')
+            .is_some_and(|(_, name)| muse(name))
+            && provider_is_native_responses_to_hosts(provider, &["openrouter.ai"]))
 }
 
 /// True when this Codex provider talks native Responses to first-party xAI
