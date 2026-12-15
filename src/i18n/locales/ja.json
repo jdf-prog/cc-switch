@@ -1027,8 +1027,8 @@
       "noTargets": "VS Code の設定が見つかりません。VS Code を一度起動してから再試行してください。",
       "failed": "VS Code Copilot への同期に失敗しました"
     },
-    "exposeAgentMetadata": "現在のプロバイダーを他のアプリと共有（読み取り専用）",
-    "exposeAgentMetadataDescription": "CC Switch のデータフォルダーに小さなファイル agent-metadata.json を書き出し、この Mac の他のアプリが読めるようにします。含まれるのはツール、プロバイダーの表示名、モデル ID、機能、変更日時だけです。キー、接続先、アカウントのメールアドレス、環境変数は含まれません。オフにするとファイルを削除します。",
+    "exposeAgentMetadata": "この Mac の他のアプリにセッションごとのプロバイダー選択を許可",
+    "exposeAgentMetadataDescription": "cmux などのローカルアプリがプロバイダーを一覧表示し、選んだプロバイダーまたは Claude アカウントで 1 つのセッションを開始できます。全体の選択は変わりません。キーは CC Switch に残り、サードパーティへのリクエストはこのコンピューター上の CC Switch を経由するため、使用中は開いたままにしてください。共有ファイルにはプロバイダー名、モデル、サインイン済みの Claude アカウント名が含まれます。オフにするとファイルを削除し、それらのセッションの中継を停止します。",
     "enableClaudePluginIntegration": "Claude Code 拡張に適用",
     "enableClaudePluginIntegrationDescription": "オンにすると VS Code の Claude Code 拡張のプロバイダーも同期します",
     "skipClaudeOnboarding": "Claude Code の初回確認をスキップ",

@@ -1027,8 +1027,8 @@
       "noTargets": "VS Code yapılandırması bulunamadı. VS Code'u bir kez başlatıp yeniden deneyin.",
       "failed": "VS Code Copilot eşitlenemedi"
     },
-    "exposeAgentMetadata": "Geçerli sağlayıcıyı diğer uygulamalarla paylaş (salt okunur)",
-    "exposeAgentMetadataDescription": "CC Switch veri klasörüne, bu Mac'teki diğer uygulamaların okuyabileceği küçük bir agent-metadata.json dosyası yazar. Yalnızca aracı, sağlayıcının görünen adını, model kimliğini, yetenekleri ve değişiklik zamanını içerir. Anahtarlar, uç noktalar, hesap e-postaları ve ortam değişkenleri asla eklenmez. Kapatıldığında dosya silinir.",
+    "exposeAgentMetadata": "Bu Mac'teki diğer uygulamaların oturum başına sağlayıcı seçmesine izin ver",
+    "exposeAgentMetadataDescription": "cmux gibi yerel uygulamalar sağlayıcılarınızı listeleyebilir ve tek bir oturumu seçilen sağlayıcı veya Claude hesabıyla başlatabilir. Genel seçim değişmez. Anahtarlar CC Switch'te kalır: üçüncü taraf istekleri bu bilgisayarda CC Switch üzerinden geçer, bu yüzden onu açık tutun. Paylaşılan dosya sağlayıcı adlarını, modelleri ve oturum açmış Claude hesap adlarını içerir. Kapatıldığında dosya silinir ve bu oturumların yönlendirmesi durur.",
     "enableClaudePluginIntegration": "Claude Code uzantısına uygula",
     "enableClaudePluginIntegrationDescription": "Etkinleştirildiğinde VS Code Claude Code uzantı sağlayıcısı bu uygulamayla geçiş yapacak",
     "skipClaudeOnboarding": "Claude Code ilk çalıştırma onayını atla",

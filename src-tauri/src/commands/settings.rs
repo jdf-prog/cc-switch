@@ -168,8 +168,8 @@ pub async fn save_settings(
     .await
     .map_err(|error| format!("Settings save task failed: {error}"))??;
 
-    // The read-only export follows its switch at once: on writes it, off removes it.
-    crate::agent_metadata::refresh(state.inner());
+    // The export and its session routes follow their switch at once.
+    crate::agent_metadata::apply(state.inner()).await;
 
     // Qoder / WorkBuddy 只写选中的那个版本：换了版本或目录就把 MCP、Skills、提示词重新写进目标目录。
     if qoder_edition_changed || qoder_dir_changed {

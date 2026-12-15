@@ -538,8 +538,8 @@ pub struct AppSettings {
     /// 是否启用 Claude 插件联动
     #[serde(default)]
     pub enable_claude_plugin_integration: bool,
-    /// Opt-in: write the read-only `agent-metadata.json` other local apps may
-    /// read (tool, provider display name, model id). See `agent_metadata`.
+    /// Opt-in: other local apps may choose a card per session. Writes
+    /// `agent-metadata.json` and serves the session routes. See `agent_metadata`.
     #[serde(default)]
     pub expose_agent_metadata: bool,
     /// Device-local destinations for the Copilot CLI to VS Code model projection.

@@ -1395,7 +1395,7 @@ impl StackWriteError {
 /// 能不能加进 Stack。不能是官方账号：Claude 官方订阅本来就不进代理；Codex 官方可以做路由，
 /// 但它靠客户端自己的登录做账号校验，不能当 Stack 目标。Codex 的行还要能解析：它的模型要
 /// 写进目录。
-fn check_stack_member(app: &AppType, provider: &Provider) -> Result<(), String> {
+pub(crate) fn check_stack_member(app: &AppType, provider: &Provider) -> Result<(), String> {
     let official = match app {
         AppType::Codex => codex_direct::is_official(provider),
         AppType::Agy => agy_direct::is_official(provider),

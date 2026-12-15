@@ -225,8 +225,23 @@ fn resolve_stack_target(
     state: &ProxyState,
     app_type: &AppType,
     body: &mut Value,
+    extensions: &axum::http::Extensions,
 ) -> Result<Option<crate::mode::stack::StackTarget>, Box<axum::response::Response>> {
     use crate::mode::stack::{self, Decoded, Resolved};
+
+    // A per-session request already names its card. It must never fall through to
+    // the global route, so a missing model is an error here.
+    if let Some(route) = extensions.get::<super::session_routes::SessionRoute>() {
+        let Some(model) = body.get("model").and_then(Value::as_str) else {
+            return Err(Box::new(
+                ProxyError::InvalidRequest("the request names no model".to_string())
+                    .into_response(),
+            ));
+        };
+        let target = route.target(app_type, model);
+        body["model"] = Value::String(target.upstream_model.clone());
+        return Ok(Some(target));
+    }
 
     let Some(model) = body.get("model").and_then(Value::as_str) else {
         return Ok(None);
@@ -371,7 +386,7 @@ async fn handle_messages_for_app(
     let body_bytes = read_request_body_limited(body, MAX_REQUEST_BODY_BYTES).await?;
     let mut body: Value = serde_json::from_slice(&body_bytes)
         .map_err(|e| ProxyError::Internal(format!("Failed to parse request body: {e}")))?;
-    let stack = match resolve_stack_target(&state, &app_type, &mut body) {
+    let stack = match resolve_stack_target(&state, &app_type, &mut body, &extensions) {
         Ok(stack) => stack,
         Err(rejected) => return Ok(*rejected),
     };
@@ -1131,7 +1146,7 @@ pub async fn handle_chat_completions(
     let body_bytes = decode_codex_request_body(&mut headers, body_bytes)?;
     let mut body: Value = serde_json::from_slice(&body_bytes)
         .map_err(|e| ProxyError::Internal(format!("Failed to parse request body: {e}")))?;
-    let stack = match resolve_stack_target(&state, &AppType::Codex, &mut body) {
+    let stack = match resolve_stack_target(&state, &AppType::Codex, &mut body, &extensions) {
         Ok(stack) => stack,
         Err(rejected) => return Ok(*rejected),
     };
@@ -1273,7 +1288,7 @@ async fn handle_responses_for_app(
     let body_bytes = decode_codex_request_body(&mut headers, body_bytes)?;
     let mut body: Value = serde_json::from_slice(&body_bytes)
         .map_err(|e| ProxyError::Internal(format!("Failed to parse request body: {e}")))?;
-    let stack = match resolve_stack_target(&state, &app_type, &mut body) {
+    let stack = match resolve_stack_target(&state, &app_type, &mut body, &extensions) {
         Ok(stack) => stack,
         Err(rejected) => return Ok(*rejected),
     };
@@ -1565,7 +1580,7 @@ async fn handle_codex_standalone_passthrough(
         .map_err(|e| ProxyError::InvalidRequest(format!("Failed to parse request body: {e}")))?;
 
     let stack = if canonical_endpoint == "/alpha/search" {
-        match resolve_stack_target(&state, &AppType::Codex, &mut body) {
+        match resolve_stack_target(&state, &AppType::Codex, &mut body, &extensions) {
             Ok(stack) => stack,
             Err(rejected) => return Ok(*rejected),
         }

@@ -1,14 +1,21 @@
-//! Opt-in, read-only description of what each coding CLI currently uses.
+//! Opt-in description of what each coding CLI can use, for other local apps.
 //!
-//! Other local apps (a terminal that starts agents, for example) want to show
-//! which provider and model a new session will get. They read one small JSON
-//! file instead of the database or the client config files, so they never see
-//! keys, endpoints, account identities or environment variables.
+//! A terminal that starts agents wants to show which provider a new session will
+//! get, and to start one session with another card without changing the global
+//! selection. It reads one small private JSON file (0600) instead of the database
+//! or the client config files, so it never sees keys, provider addresses or
+//! environment variables.
 //!
-//! The file exists only while the user has turned the setting on. It lists, per
-//! tool: the tool id, the provider's display name, the model id, capabilities,
-//! when that selection last changed, and whether a per-session override is
-//! possible. Nothing else may be added here without the user agreeing to it.
+//! The file exists only while the user has turned the setting on. It lists:
+//! - per tool, the current selection: tool id, provider display name (without any
+//!   email), model id, capabilities and when that last changed;
+//! - `sessions`, the cards one session can use on its own. A third-party card
+//!   carries a local address or a settings file on this computer, never its key
+//!   (see `proxy::session_routes`). A
+//!   signed-in Claude account carries its own config directory and the card's full
+//!   name, because the accounts cannot be told apart otherwise.
+//!
+//! Nothing else may be added here without the user agreeing to it.
 
 use std::path::PathBuf;
 
@@ -21,7 +28,7 @@ use crate::model_capabilities::{image_input_capability_from_settings, ImageInput
 use crate::provider::Provider;
 use crate::store::AppState;
 
-const SCHEMA_VERSION: u32 = 1;
+const SCHEMA_VERSION: u32 = 2;
 const FILE_NAME: &str = "agent-metadata.json";
 const MAX_ALIAS_CHARS: usize = 80;
 
@@ -32,6 +39,39 @@ const TOOLS: [AppType; 2] = [AppType::Claude, AppType::Codex];
 pub struct AgentMetadataDocument {
     pub schema: u32,
     pub tools: Vec<ToolMetadata>,
+    /// Cards one session can use without changing the global selection.
+    #[serde(default)]
+    pub sessions: Vec<SessionChoice>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SessionChoice {
+    pub tool: String,
+    pub id: String,
+    pub label: String,
+    #[serde(flatten)]
+    pub target: SessionTarget,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum SessionTarget {
+    /// A third-party card for Claude Code, reached through CC Switch on this
+    /// computer. Start the session with `--settings <settings_file>`: the user's
+    /// own `settings.json` outranks environment variables, so a later global switch
+    /// would otherwise redirect the session.
+    ClaudeSettings {
+        settings_file: String,
+        models: Vec<String>,
+    },
+    /// The same for Codex, which takes a provider on its command line.
+    CodexProvider {
+        base_url: String,
+        token_file: String,
+        models: Vec<String>,
+    },
+    /// A signed-in Claude account that has its own config directory.
+    Account { config_dir: String },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -42,8 +82,7 @@ pub struct ToolMetadata {
     pub model_id: Option<String>,
     pub capabilities: Capabilities,
     pub updated_at: String,
-    /// CC Switch changes one global selection per tool. It cannot route one
-    /// session differently from another, so this stays false until it can.
+    /// Whether `sessions` offers another card for this tool right now.
     pub session_override_allowed: bool,
 }
 
@@ -77,6 +116,7 @@ pub fn refresh(state: &AppState) {
                 log::warn!("[agent-metadata] could not remove the export: {error}");
             }
         }
+        crate::proxy::session_routes::keep_settings_files(&[]);
         return;
     }
     let selections: Vec<Selection> = TOOLS
@@ -86,13 +126,138 @@ pub fn refresh(state: &AppState) {
     let previous = std::fs::read_to_string(&path)
         .ok()
         .and_then(|text| serde_json::from_str::<AgentMetadataDocument>(&text).ok());
-    let document = build_document(selections, previous.as_ref(), Utc::now());
+    let sessions = session_choices(state, crate::proxy::session_routes::origin().as_deref());
+    let document = build_document(selections, sessions, previous.as_ref(), Utc::now());
     if previous.as_ref() == Some(&document) {
         return;
     }
     if let Err(error) = crate::config::write_json_file_private(&path, &document) {
         log::warn!("[agent-metadata] could not write the export: {error}");
     }
+}
+
+/// Turn the session routes on or off with the setting, then rewrite the file.
+/// The listener comes first: its address goes into the file.
+pub async fn apply(state: &AppState) {
+    let enabled = crate::settings::get_settings().expose_agent_metadata;
+    crate::proxy::session_routes::apply(state, enabled).await;
+    let state = state.clone();
+    if let Err(error) = tauri::async_runtime::spawn_blocking(move || refresh(&state)).await {
+        log::warn!("[agent-metadata] refresh task failed: {error}");
+    }
+}
+
+fn session_choices(state: &AppState, origin: Option<&str>) -> Vec<SessionChoice> {
+    let mut choices = Vec::new();
+    let mut written = Vec::new();
+    for app in &TOOLS {
+        let providers = match state.db.get_all_providers(app) {
+            Ok(providers) => providers,
+            Err(error) => {
+                log::warn!("[agent-metadata] could not list {}: {error}", app.as_str());
+                continue;
+            }
+        };
+        for provider in providers.values() {
+            if let Some(choice) = account_choice(app, provider) {
+                choices.push(choice);
+            } else if let Some(origin) = origin {
+                let Some(choice) = route_choice(app, provider, origin) else {
+                    continue;
+                };
+                if *app == AppType::Claude {
+                    let path = crate::proxy::session_routes::settings_path(&provider.id);
+                    if let Err(error) =
+                        crate::proxy::session_routes::write_settings(&path, provider, origin)
+                    {
+                        log::warn!("[agent-metadata] could not write a session file: {error}");
+                        continue;
+                    }
+                    written.push(path);
+                }
+                choices.push(choice);
+            }
+        }
+    }
+    crate::proxy::session_routes::keep_settings_files(&written);
+    choices
+}
+
+/// A third-party card that lists at least one model. A card id that would need
+/// escaping in a URL is left out rather than guessed at.
+fn route_choice(app: &AppType, provider: &Provider, origin: &str) -> Option<SessionChoice> {
+    let plain_id = !provider.id.is_empty()
+        && provider
+            .id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b));
+    if !plain_id || !crate::proxy::session_routes::can_route(app, provider) {
+        return None;
+    }
+    let models = session_models(app, provider);
+    if models.is_empty() {
+        return None;
+    }
+    let text = |path: PathBuf| path.to_string_lossy().into_owned();
+    let target = match app {
+        AppType::Codex => SessionTarget::CodexProvider {
+            base_url: format!("{origin}/session/codex/{}/v1", provider.id),
+            token_file: text(crate::proxy::session_routes::token_path()),
+            models,
+        },
+        _ => SessionTarget::ClaudeSettings {
+            settings_file: text(crate::proxy::session_routes::settings_path(&provider.id)),
+            models,
+        },
+    };
+    Some(SessionChoice {
+        tool: app.as_str().to_string(),
+        id: provider.id.clone(),
+        label: display_alias(&provider.name),
+        target,
+    })
+}
+
+fn session_models(app: &AppType, provider: &Provider) -> Vec<String> {
+    match app {
+        AppType::Codex => {
+            let config = provider
+                .settings_config
+                .get("config")
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            crate::codex_config::codex_published_models(&provider.settings_config, config)
+        }
+        _ => crate::mode::stack::claude_models("", provider)
+            .into_iter()
+            .map(|model| model.upstream)
+            .collect(),
+    }
+}
+
+/// A Claude account whose sign-in lives in its own directory. The account that is
+/// in the default slot right now is left out: its own directory is empty, and
+/// "follow the current selection" already means that account.
+fn account_choice(app: &AppType, provider: &Provider) -> Option<SessionChoice> {
+    if *app != AppType::Claude {
+        return None;
+    }
+    let account = crate::services::provider::claude_official::bound_account(provider)?;
+    if crate::services::claude_account::snapshot::is_live(&account) {
+        return None;
+    }
+    let dir = crate::services::claude_account::config_dir_on_disk(
+        &crate::config::get_app_config_dir(),
+        &account,
+    )?;
+    Some(SessionChoice {
+        tool: app.as_str().to_string(),
+        id: provider.id.clone(),
+        label: provider.name.trim().chars().take(MAX_ALIAS_CHARS).collect(),
+        target: SessionTarget::Account {
+            config_dir: dir.to_string_lossy().into_owned(),
+        },
+    })
 }
 
 fn current_selection(state: &AppState, app: &AppType) -> Option<Selection> {
@@ -181,6 +346,7 @@ fn display_alias(name: &str) -> String {
 /// file was last written.
 fn build_document(
     selections: Vec<Selection>,
+    sessions: Vec<SessionChoice>,
     previous: Option<&AgentMetadataDocument>,
     now: DateTime<Utc>,
 ) -> AgentMetadataDocument {
@@ -199,17 +365,20 @@ fn build_document(
                 updated_at: unchanged
                     .map(|tool| tool.updated_at.clone())
                     .unwrap_or_else(|| now.clone()),
+                session_override_allowed: sessions
+                    .iter()
+                    .any(|choice| choice.tool == selection.tool),
                 tool: selection.tool,
                 provider_alias: selection.provider_alias,
                 model_id: selection.model_id,
                 capabilities: selection.capabilities,
-                session_override_allowed: false,
             }
         })
         .collect();
     AgentMetadataDocument {
         schema: SCHEMA_VERSION,
         tools,
+        sessions,
     }
 }
 
@@ -246,13 +415,19 @@ mod tests {
                 }
             }),
         );
-        let document = build_document(vec![selection_for(&AppType::Claude, &claude)], None, at(9));
+        let document = build_document(
+            vec![selection_for(&AppType::Claude, &claude)],
+            Vec::new(),
+            None,
+            at(9),
+        );
         let exported = serde_json::to_value(&document).unwrap();
 
         assert_eq!(
             exported,
             json!({
-                "schema": 1,
+                "schema": 2,
+                "sessions": [],
                 "tools": [{
                     "tool": "claude",
                     "provider_alias": "Relay A",
@@ -271,6 +446,51 @@ mod tests {
         ] {
             assert!(!text.contains(private), "{private} must not be exported");
         }
+    }
+
+    #[test]
+    fn a_third_party_card_is_offered_by_local_address_without_its_key() {
+        let card = provider(
+            "Relay A (owner@example.test)",
+            json!({
+                "env": {
+                    "ANTHROPIC_MODEL": "vendor/model-a",
+                    "ANTHROPIC_DEFAULT_HAIKU_MODEL": "vendor/model-small",
+                    "ANTHROPIC_AUTH_TOKEN": "sk-secret-value",
+                    "ANTHROPIC_BASE_URL": "https://relay.example.test/v1"
+                }
+            }),
+        );
+
+        let choice = route_choice(&AppType::Claude, &card, "http://127.0.0.1:1").unwrap();
+
+        assert_eq!(choice.label, "Relay A (…)");
+        let exported = serde_json::to_value(&choice).unwrap();
+        assert_eq!(exported["kind"], "claude_settings");
+        assert!(exported["settings_file"]
+            .as_str()
+            .unwrap()
+            .ends_with("/agent-sessions/claude-p1.json"));
+        assert_eq!(
+            exported["models"],
+            json!(["vendor/model-a", "vendor/model-small"])
+        );
+        let text = exported.to_string();
+        assert!(!text.contains("sk-secret-value"));
+        assert!(!text.contains("relay.example.test"));
+    }
+
+    #[test]
+    fn official_cards_and_cards_without_models_are_not_offered_as_routes() {
+        let mut official = provider(
+            "Claude Official",
+            json!({ "env": { "ANTHROPIC_MODEL": "m" } }),
+        );
+        official.category = Some("official".to_string());
+        let empty = provider("Relay", json!({ "env": {} }));
+
+        assert!(route_choice(&AppType::Claude, &official, "http://x").is_none());
+        assert!(route_choice(&AppType::Claude, &empty, "http://x").is_none());
     }
 
     #[test]
@@ -349,10 +569,16 @@ mod tests {
     #[test]
     fn updated_at_moves_only_when_the_selection_changes() {
         let first = provider("Relay A", json!({ "env": { "ANTHROPIC_MODEL": "m1" } }));
-        let before = build_document(vec![selection_for(&AppType::Claude, &first)], None, at(9));
+        let before = build_document(
+            vec![selection_for(&AppType::Claude, &first)],
+            Vec::new(),
+            None,
+            at(9),
+        );
 
         let same = build_document(
             vec![selection_for(&AppType::Claude, &first)],
+            Vec::new(),
             Some(&before),
             at(10),
         );
@@ -361,6 +587,7 @@ mod tests {
         let second = provider("Relay B", json!({ "env": { "ANTHROPIC_MODEL": "m1" } }));
         let changed = build_document(
             vec![selection_for(&AppType::Claude, &second)],
+            Vec::new(),
             Some(&before),
             at(11),
         );

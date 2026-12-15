@@ -98,8 +98,16 @@ pub async fn add_provider(
             )
             .map_err(|e| e.to_string());
         }
-        ProviderService::add_from_editor(state.inner(), app_type, provider, add_to_live, editorSave)
-            .map_err(|e| e.to_string())
+        let added = ProviderService::add_from_editor(
+            state.inner(),
+            app_type,
+            provider,
+            add_to_live,
+            editorSave,
+        )
+        .map_err(|e| e.to_string())?;
+        crate::agent_metadata::refresh(state.inner());
+        Ok(added)
     })
     .await
     .map_err(|e| format!("供应商添加任务执行失败: {e}"))?
@@ -127,14 +135,16 @@ pub async fn update_provider<R: tauri::Runtime>(
             )
             .map_err(|e| e.to_string());
         }
-        ProviderService::update_from_editor(
+        let updated = ProviderService::update_from_editor(
             state.inner(),
             app_type,
             originalId.as_deref(),
             provider,
             editorSave,
         )
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+        crate::agent_metadata::refresh(state.inner());
+        Ok(updated)
     })
     .await
     .map_err(|e| format!("供应商更新任务执行失败: {e}"))?
@@ -185,7 +195,9 @@ pub async fn delete_provider(
 ) -> Result<bool, String> {
     let app_type = AppType::from_str(&app)?;
     run_db_task(&state, move |state| {
-        ProviderService::delete(state, app_type, &id).map(|()| true)
+        ProviderService::delete(state, app_type, &id)?;
+        crate::agent_metadata::refresh(state);
+        Ok::<_, AppError>(true)
     })
     .await
 }

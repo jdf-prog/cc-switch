@@ -62,6 +62,8 @@ pub struct ProxyServer {
     shutdown_tx: Arc<RwLock<Option<oneshot::Sender<()>>>>,
     /// 服务器任务句柄，用于等待服务器实际关闭
     server_handle: Arc<RwLock<Option<JoinHandle<()>>>>,
+    /// Set for the per-session listener: it serves only `session_routes`.
+    session_token: Option<Arc<str>>,
 }
 
 #[cfg(test)]
@@ -112,7 +114,19 @@ impl ProxyServer {
             state,
             shutdown_tx: Arc::new(RwLock::new(None)),
             server_handle: Arc::new(RwLock::new(None)),
+            session_token: None,
         }
+    }
+
+    /// The listener for per-session routes only (see `session_routes`).
+    pub(crate) fn new_session_only(
+        config: ProxyConfig,
+        db: Arc<Database>,
+        token: Arc<str>,
+    ) -> Self {
+        let mut server = Self::new_with_failover_state(config, db, None, None);
+        server.session_token = Some(token);
+        server
     }
 
     pub async fn start(&self) -> Result<ProxyServerInfo, ProxyError> {
@@ -141,7 +155,9 @@ impl ProxyServer {
         log::info!("[{}] 代理服务器启动于 {local_addr}", log_srv::STARTED);
 
         // 更新全局代理端口，用于系统代理检测；并登记活跃监听器以阻止内部请求回打自身代理
-        crate::proxy::http_client::set_proxy_port(actual_port);
+        if self.session_token.is_none() {
+            crate::proxy::http_client::set_proxy_port(actual_port);
+        }
         let active_listener_guard = crate::proxy::http_client::register_active_proxy_listener(
             self.config.listen_address.clone(),
             actual_port,
@@ -321,6 +337,14 @@ impl ProxyServer {
     }
 
     fn build_router(&self) -> Router {
+        if let Some(token) = &self.session_token {
+            return super::session_routes::router(self.state.clone(), token.clone()).layer(
+                middleware::from_fn_with_state(
+                    self.state.clone(),
+                    browser_guard::reject_browser_requests,
+                ),
+            );
+        }
         Router::new()
             // 健康检查
             .route("/health", get(handlers::health_check))

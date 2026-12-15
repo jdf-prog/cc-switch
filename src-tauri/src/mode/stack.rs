@@ -788,6 +788,16 @@ pub fn agy_published_now(db: &Database) -> Result<Vec<Value>, AppError> {
     Ok(agy_published(&members, route_protocol(db, &app, route)?))
 }
 
+/// The exact upstream name of a model this Claude card lists, including its 1M
+/// marker; `None` when the card does not list it.
+pub(crate) fn claude_upstream_model(provider: &Provider, model: &str) -> Option<String> {
+    let wanted = strip_one_m_suffix_for_upstream(model).trim();
+    claude_models("", provider)
+        .into_iter()
+        .find(|published| strip_one_m_suffix_for_upstream(&published.upstream).trim() == wanted)
+        .map(|published| published.upstream)
+}
+
 /// 选中 Stack 模型的请求要发往的那一家。
 #[derive(Debug, Clone)]
 pub struct StackTarget {

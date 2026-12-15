@@ -1027,8 +1027,8 @@
       "noTargets": "未找到 VS Code 配置，请先启动一次 VS Code 后重试。",
       "failed": "同步到 VS Code Copilot 失败"
     },
-    "exposeAgentMetadata": "向其他应用共享当前供应商（只读）",
-    "exposeAgentMetadataDescription": "在 CC Switch 数据目录写入一个小文件 agent-metadata.json，供本机其他应用读取。只包含工具、供应商显示名称、模型 ID、能力和变更时间，不包含密钥、访问地址、账号邮箱或环境变量。关闭后会删除该文件。",
+    "exposeAgentMetadata": "允许本机其他应用按会话选用供应商",
+    "exposeAgentMetadataDescription": "cmux 等本机应用可以列出你的供应商，并让单个会话使用指定的供应商或 Claude 账号，不改变全局选择。密钥留在 CC Switch 里：第三方请求在本机经 CC Switch 转发，使用期间请保持它打开。共享文件包含供应商名称、模型和已登录的 Claude 账号名称。关闭后会删除该文件，并停止这些第三方会话的转发。",
     "enableClaudePluginIntegration": "应用到 Claude Code 插件",
     "enableClaudePluginIntegrationDescription": "开启后 VS Code Claude Code 插件的供应商将随本软件切换",
     "skipClaudeOnboarding": "跳过 Claude Code 初次安装确认",

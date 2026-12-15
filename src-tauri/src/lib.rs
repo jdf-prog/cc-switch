@@ -1337,7 +1337,7 @@ pub fn run() {
                 app.handle().clone(),
             );
             // 将同一个实例注入到全局状态，避免重复创建导致的不一致
-            crate::agent_metadata::refresh(&app_state);
+            tauri::async_runtime::block_on(crate::agent_metadata::apply(&app_state));
             app.manage(app_state);
             app.manage(services::kimi_oauth::KimiOAuthManager::default());
             app.manage(commands::QoderAuthState::default());
