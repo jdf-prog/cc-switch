@@ -95,11 +95,11 @@ pub use codex::{
     apply_codex_chat_upstream_model, apply_codex_upstream_model, codex_provider_upstream_model,
     codex_stack_upstream_rejects_web_search, inject_codex_chat_prompt_cache_key,
     is_codex_official_provider, is_codex_responses_endpoint,
-    provider_needs_responses_late_arguments_repair, provider_needs_responses_namespace_flatten,
-    provider_needs_xai_responses_sanitize, resolve_codex_catalog_tool_profile,
-    resolve_codex_chat_reasoning_config, should_convert_codex_responses_to_anthropic,
-    should_convert_codex_responses_to_chat, strip_codex_hosted_web_search,
-    strip_codex_openai_only_request_fields,
+    provider_is_openrouter_muse_native_responses, provider_needs_responses_late_arguments_repair,
+    provider_needs_responses_namespace_flatten, provider_needs_xai_responses_sanitize,
+    resolve_codex_catalog_tool_profile, resolve_codex_chat_reasoning_config,
+    should_convert_codex_responses_to_anthropic, should_convert_codex_responses_to_chat,
+    strip_codex_hosted_web_search, strip_codex_openai_only_request_fields,
 };
 pub use gemini::GeminiAdapter;
 

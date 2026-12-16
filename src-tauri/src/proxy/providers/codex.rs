@@ -284,10 +284,27 @@ fn provider_is_opencode_muse_native_responses(
     (muse(model) && provider_is_native_responses_to_hosts(provider, &["opencode.ai"]))
         // OpenRouter names it `meta/muse-…`, and its Muse providers refuse
         // namespace tools outright with `400 invalid request`.
-        || (model
-            .split_once('/')
-            .is_some_and(|(_, name)| muse(name))
-            && provider_is_native_responses_to_hosts(provider, &["openrouter.ai"]))
+        || provider_is_openrouter_muse_native_responses(provider, Some(model))
+}
+
+/// True when this Codex provider talks native Responses to OpenRouter and the
+/// outbound model is a Muse model (`meta/muse-…`). Besides refusing namespace
+/// tools, OpenRouter's Muse providers answer `400 invalid request` once a
+/// request declares more than about 296 tools or about 512 KB of tool
+/// definitions, which Codex exceeds when many ChatGPT apps are connected.
+pub fn provider_is_openrouter_muse_native_responses(
+    provider: &Provider,
+    outbound_model: Option<&str>,
+) -> bool {
+    outbound_model
+        .map(str::trim)
+        .and_then(|model| model.split_once('/'))
+        .is_some_and(|(_, name)| {
+            name.as_bytes()
+                .get(..5)
+                .is_some_and(|prefix| prefix.eq_ignore_ascii_case(b"muse-"))
+        })
+        && provider_is_native_responses_to_hosts(provider, &["openrouter.ai"])
 }
 
 /// True when this Codex provider talks native Responses to first-party xAI

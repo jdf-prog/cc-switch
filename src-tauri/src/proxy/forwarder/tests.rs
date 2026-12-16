@@ -2563,6 +2563,52 @@ fn native_openrouter_muse_flattens_namespaces_and_leaves_other_models_alone() {
 }
 
 #[test]
+fn native_openrouter_muse_leaves_out_chatgpt_apps_past_its_tool_limits() {
+    let mut router = test_provider_with_type(None);
+    router.settings_config = json!({
+        "auth": { "OPENAI_API_KEY": "sk-x" },
+        "config": "model_provider = \"custom\"\n[model_providers.custom]\nbase_url = \"https://openrouter.ai/api/v1\"\nwire_api = \"responses\"\n"
+    });
+    let namespace = |name: &str, n: usize| {
+        let tools: Vec<Value> = (0..n)
+            .map(|i| json!({"type": "function", "name": format!("t{i}"), "description": "x".repeat(400), "parameters": {"type": "object", "properties": {}}}))
+            .collect();
+        json!({"type": "namespace", "name": name, "tools": tools})
+    };
+    let mut tools = vec![
+        json!({"type": "function", "name": "exec_command", "parameters": {"type": "object", "properties": {}}}),
+        namespace("mcp__node_repl", 3),
+    ];
+    tools.extend((0..12).map(|i| namespace(&format!("mcp__codex_apps__app{i}"), 50)));
+    let request = |model: &str| json!({"model": model, "input": [], "tools": tools.clone()});
+
+    let mut muse = request("meta/muse-ember-1.1:free");
+    assert!(apply_native_responses_request_compat(&router, &mut muse, false).unwrap());
+    let names: Vec<&str> = muse["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|tool| tool["name"].as_str())
+        .collect();
+    assert!(names.len() <= 256, "{}", names.len());
+    assert!(serde_json::to_vec(&muse["tools"]).unwrap().len() <= 448 * 1024);
+    assert!(names.contains(&"exec_command"));
+    assert!(names.iter().any(|name| name.starts_with("mcp__node_repl")));
+    // Apps declared first are kept; the last ones are left out.
+    assert!(names
+        .iter()
+        .any(|name| name.starts_with("mcp__codex_apps__app0")));
+    assert!(!names
+        .iter()
+        .any(|name| name.starts_with("mcp__codex_apps__app11")));
+
+    let original = request("deepseek/deepseek-v4.1-flash");
+    let mut deepseek = original.clone();
+    apply_native_responses_request_compat(&router, &mut deepseek, false).unwrap();
+    assert_eq!(deepseek, original);
+}
+
+#[test]
 fn native_opencode_muse_flattens_namespaces_without_xai_sanitization() {
     let mut zen = test_provider_with_type(None);
     zen.settings_config = json!({

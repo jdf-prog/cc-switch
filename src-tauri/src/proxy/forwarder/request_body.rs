@@ -109,6 +109,21 @@ pub(super) fn apply_native_responses_request_compat(
         .get("model")
         .and_then(Value::as_str)
         .map(str::to_string);
+    if crate::proxy::providers::provider_is_openrouter_muse_native_responses(
+        provider,
+        outbound_model.as_deref(),
+    ) {
+        let dropped = fit_codex_apps_into_muse_tool_budget(body);
+        if !dropped.is_empty() {
+            changed = true;
+            log::info!(
+                "[Codex] Left out {} ChatGPT app tool group(s) so the request fits OpenRouter Muse's tool limits (provider={}): {}",
+                dropped.len(),
+                provider.id,
+                dropped.join(", ")
+            );
+        }
+    }
     if crate::proxy::providers::provider_needs_responses_namespace_flatten(
         provider,
         outbound_model.as_deref(),
@@ -142,6 +157,52 @@ pub(super) fn apply_native_responses_request_compat(
         );
     }
     Ok(changed)
+}
+
+/// Tool limits that keep a request under what OpenRouter's Muse providers
+/// accept. Measured on `meta/muse-ember-1.1:free`: 296 flattened tools and
+/// 512,167 bytes of compact tool JSON passed; one more tool, or 516 KB, did not.
+const MUSE_MAX_TOOLS: usize = 256;
+const MUSE_MAX_TOOL_BYTES: usize = 448 * 1024;
+const CODEX_APPS_NAMESPACE_PREFIX: &str = "mcp__codex_apps__";
+
+/// Drops whole ChatGPT app namespaces (`mcp__codex_apps__…`), last declared
+/// first, until the tools fit [`MUSE_MAX_TOOLS`] and [`MUSE_MAX_TOOL_BYTES`].
+/// Codex's own tools and other MCP servers are always kept. Returns the
+/// names of the dropped namespaces.
+pub(super) fn fit_codex_apps_into_muse_tool_budget(body: &mut Value) -> Vec<String> {
+    fn tool_count(tool: &Value) -> usize {
+        match tool.get("type").and_then(Value::as_str) {
+            Some("namespace") => tool
+                .get("tools")
+                .and_then(Value::as_array)
+                .map_or(0, Vec::len),
+            _ => 1,
+        }
+    }
+    fn app_namespace(tool: &Value) -> Option<&str> {
+        (tool.get("type").and_then(Value::as_str) == Some("namespace"))
+            .then(|| tool.get("name").and_then(Value::as_str))
+            .flatten()
+            .filter(|name| name.starts_with(CODEX_APPS_NAMESPACE_PREFIX))
+    }
+
+    let Some(tools) = body.get_mut("tools").and_then(Value::as_array_mut) else {
+        return Vec::new();
+    };
+    let mut count: usize = tools.iter().map(tool_count).sum();
+    let mut bytes = serde_json::to_vec(tools).map_or(0, |v| v.len());
+    let mut dropped = Vec::new();
+    while count > MUSE_MAX_TOOLS || bytes > MUSE_MAX_TOOL_BYTES {
+        let Some(index) = tools.iter().rposition(|tool| app_namespace(tool).is_some()) else {
+            break;
+        };
+        let tool = tools.remove(index);
+        count -= tool_count(&tool);
+        bytes = bytes.saturating_sub(serde_json::to_vec(&tool).map_or(0, |v| v.len() + 1));
+        dropped.push(app_namespace(&tool).unwrap_or_default().to_string());
+    }
+    dropped
 }
 
 pub(super) const CLAUDE_CODE_SYSTEM_IDENTITY: &str =
